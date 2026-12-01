@@ -387,7 +387,17 @@ jobs:
           set -euo pipefail
           cd "$PROJECT_DIR"
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace --console=plain :androidApp:assembleDebug
+          # Maven Central kadang membatasi unduhan (HTTP 429 "Too Many Requests") dari server GitHub.
+          # Itu bukan error kode: cukup tunggu lalu ulang. Unduhan yang sudah berhasil tersimpan di cache Gradle.
+          for attempt in 1 2 3 4; do
+            if ./gradlew --no-daemon --stacktrace --console=plain :androidApp:assembleDebug; then
+              exit 0
+            fi
+            echo "::warning title=Build gagal::Percobaan $attempt dari 4 gagal (kemungkinan Maven membatasi unduhan, 429). Menunggu lalu mengulang."
+            [ "$attempt" -lt 4 ] && sleep $((attempt * 90))
+          done
+          echo "::error title=Build gagal::Gagal setelah 4 percobaan. Lihat log di atas."
+          exit 1
 
       - name: Save Gradle cache
         if: ${{ !cancelled() }}
